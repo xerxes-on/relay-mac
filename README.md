@@ -1,6 +1,6 @@
 # Relay Mac
 
-Relay Mac lets a person using Claude Code Remote Control fill a supported Mac app’s password field from their phone. The person opens a short-lived link in Claude, signs in to a separate approval page, verifies the app and window, and enters the password there. The Mac helper writes directly to the secure field. Claude gets the result and can submit the app form.
+Relay Mac lets a person using Claude Code Remote Control fill a supported Mac app’s password field from their phone. The person opens a short-lived link in Claude, signs in to a separate approval page, verifies the app and window, and enters the password there. The Mac helper asks Accessibility to write directly to the secure field. Claude gets the write status and checks the field before submitting the app form.
 
 **Alpha. Use it only with a trusted agent and trusted tools.** An unrestricted process running as the same Mac user can interfere with the app, helper, or configuration. Read [the security model](SECURITY.md) before installing.
 
@@ -24,6 +24,26 @@ relay-mac compile-helper
 
 Approve **AppPrompt** in **System Settings → Privacy & Security → Accessibility**. If it isn’t listed, use **+** and choose the installed helper at the printed path. Run the helper with `check-access` to check the result. The relay also checks readiness from the running approval service before issuing links.
 
+## Check app compatibility
+
+In a terminal outside the agent session, verify the app’s vendor and signature. For example, for an installed Telegram app:
+
+```sh
+codesign --verify --strict -R='anchor apple generic' /Applications/Telegram.app
+codesign -dv /Applications/Telegram.app
+codesign -dr - /Applications/Telegram.app
+```
+
+Verify the identifier and signing details match your trusted installation. Copy the requirement expression after `designated =>` as a single argument. The native Telegram app and Telegram Desktop are different builds. Use the signature and bundle ID of the installed app.
+
+Before setting up ZeroTier or HTTPS for an app, focus the secure input in the locked app and run the read-only check from Claude's local terminal tool or another context that leaves the app in front:
+
+```sh
+relay-mac probe ACTUAL_BUNDLE_ID 'REPLACE WITH VERIFIED REQUIREMENT'
+```
+
+The probe checks the app’s signature and whether Accessibility describes the field as writable. It does not examine the field’s contents or attempt a write. Some custom controls, including a reported Java Swing password-field fixture, can reject or ignore Accessibility writes. The probe checks eligibility for the current field. A dummy app tests the relay itself. Verify actual delivery to the target app with a non-sensitive test credential.
+
 ## Set up private HTTPS
 
 Install ZeroTier on the Mac and phone, join both to a dedicated private network, and authorize only those two devices in ZeroTier Central. Run Caddy on the Mac with the two managed IPs:
@@ -36,17 +56,9 @@ caddy run --config "$(relay-mac caddy-config)" --adapter caddyfile
 
 The included gateway binds HTTPS to the Mac’s ZeroTier IP on port `8443` and forwards only the configured phone IP. No domain is required. Install Caddy’s public root certificate on the phone through a trusted transfer. It is `pki/authorities/local/root.crt` under Caddy’s data directory, listed by `caddy environ` as `caddy.AppDataDir`. On iPhone, enable trust in **Settings → General → About → Certificate Trust Settings**. Keep the CA private key on the Mac.
 
-## Enroll an app and connect Claude Code
+## Enroll the app and connect Claude Code
 
-In a terminal outside the agent session, verify the app’s vendor and signature. For example, for an installed Telegram app:
-
-```sh
-codesign --verify --strict -R='anchor apple generic' /Applications/Telegram.app
-codesign -dv /Applications/Telegram.app
-codesign -dr - /Applications/Telegram.app
-```
-
-Verify the identifier and signing details match your trusted installation. Copy the requirement expression after `designated =>` as a single argument:
+To enroll a compatible app and run the approval service:
 
 ```sh
 relay-mac configure https://192.168.191.20:8443 ru.keepcoder.Telegram Telegram 'REPLACE WITH VERIFIED REQUIREMENT'
@@ -61,7 +73,7 @@ Configure Claude Code to use Relay Mac as the only computer-control tool for thi
 claude mcp add --scope user relay-mac -- "$(command -v relay-mac-mcp)" /absolute/path/to/trusted-computer-mcp
 ```
 
-Start a fresh Claude Code Remote Control session. Ask Claude to open the enrolled app, focus its secure field, and call `handoff_browser`. If Accessibility is missing, the relay withholds the link until a check passes. Tap the link on the ZeroTier-connected phone. After filling the field, return to Claude and let it submit the form and verify the app accepted it.
+Start a fresh Claude Code Remote Control session. Ask Claude to open the enrolled app, focus its secure field, and call `handoff_browser`. If Accessibility is missing, the relay withholds the link until a check passes. Tap the link on the ZeroTier-connected phone. After the write, return to Claude. Have it verify the masked field appears populated before it submits. If the field is empty or cannot be checked without exposing the credential, stop.
 
 If a write was interrupted and the relay cannot confirm whether the field received the password, it keeps desktop tools paused. Inspect and dismiss the prompt on the Mac, then run `relay-mac reset-interrupted` in your own terminal.
 

@@ -47,7 +47,7 @@ RELAY_TOOLS = [
             "Pause local computer use and give the operator a private browser link for "
             "one focused secure field in an enrolled Mac app. Focus the password field "
             "before calling. Never ask for the password in chat. Wait for operator approval, "
-            "then check handoff_status. If it confirms a fill, submit the app form."
+            "then check handoff_status. If macOS reports a write, verify the field appears populated before submitting."
         ),
         "inputSchema": {
             "type": "object",

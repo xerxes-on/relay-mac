@@ -93,9 +93,9 @@ def native_readiness() -> str:
     return {0: "ready", 2: "accessibility"}.get(check.returncode, "helper")
 
 
-def native(action: str, bundle: str, app: App, payload: dict[str, Any] | None = None) -> Any:
+def native(action: str, bundle: str, requirement: str, payload: dict[str, Any] | None = None) -> Any:
     result = subprocess.run(
-        [str(HELPER), action, bundle, app.requirement],
+        [str(HELPER), action, bundle, requirement],
         input=json.dumps(payload) if payload is not None else "",
         encoding="utf-8",
         stdout=subprocess.PIPE,
@@ -203,7 +203,7 @@ class ApprovalPage(BaseHTTPRequestHandler):
                 return
             state, app = approval
             try:
-                target = native("inspect", state["bundle"], app)
+                target = native("inspect", state["bundle"], app.requirement)
             except (OSError, subprocess.SubprocessError, ValueError):
                 access = native_readiness()
                 message = {
@@ -267,8 +267,11 @@ class ApprovalPage(BaseHTTPRequestHandler):
                     "needs_review": "yes",
                 })
                 try:
-                    native("fill", state["bundle"], app, {"target": preview.target, "password": password})
-                    outcome = "Verified field filled. You may submit the app form and confirm the result."
+                    native("fill", state["bundle"], app.requirement, {"target": preview.target, "password": password})
+                    outcome = (
+                        "macOS reported a successful write. Check that the field appears populated "
+                        "before submitting the form. Stop if it is empty or cannot be checked safely."
+                    )
                 except subprocess.CalledProcessError as error:
                     if error.returncode != 2:
                         self.page(409, "<p>The fill could not be confirmed. Operator review is required.</p>")
@@ -294,12 +297,26 @@ def main() -> None:
     setup.add_argument("bundle")
     setup.add_argument("app")
     setup.add_argument("requirement", help="Operator-verified macOS designated code signing requirement.")
+    probe = commands.add_parser("probe", help="Check a focused app field without reading or writing its value.")
+    probe.add_argument("bundle")
+    probe.add_argument("requirement", help="Operator-verified macOS designated code signing requirement.")
     commands.add_parser("serve")
     commands.add_parser("compile-helper")
     commands.add_parser("caddy-config")
     commands.add_parser("reset-interrupted")
     args = parser.parse_args()
-    if args.command == "compile-helper":
+    if args.command == "probe":
+        try:
+            native("inspect", args.bundle, args.requirement)
+        except (OSError, subprocess.SubprocessError, ValueError):
+            message = {
+                "accessibility": "Approve Accessibility for AppPrompt and retry.",
+                "helper": "Install the native helper with relay-mac compile-helper.",
+                "ready": "No eligible focused secure field. Check the app signature, focus, and field support.",
+            }[native_readiness()]
+            parser.exit(1, message + "\n")
+        print("Accessibility reports a writable secure field. No value was read or written. Write behavior is untested.")
+    elif args.command == "compile-helper":
         with locked():
             source = Path(__file__).with_name("AppPrompt.swift")
             with tempfile.TemporaryDirectory(dir=DIRECTORY) as work:

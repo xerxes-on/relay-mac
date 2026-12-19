@@ -5,9 +5,11 @@ import sys
 import time
 import unittest
 from base64 import b64encode
+from contextlib import redirect_stdout
 from copy import deepcopy
 from hashlib import sha256
 from http.client import HTTPConnection
+from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Thread
@@ -30,8 +32,9 @@ class BrowserApprovalTest(unittest.TestCase):
         captured = []
         fail_after_attempt = False
 
-        def fake_native(action, app_bundle, app, payload=None):
+        def fake_native(action, app_bundle, requirement, payload=None):
             self.assertEqual(app_bundle, bundle)
+            self.assertEqual(requirement, config.apps[bundle].requirement)
             if action == "inspect":
                 if readiness.return_value != "ready":
                     raise subprocess.CalledProcessError(2, "AppPrompt")
@@ -121,14 +124,14 @@ class BrowserApprovalTest(unittest.TestCase):
                     self.assertFalse(captured)
                     code, outcome = browser(path, form)
                     self.assertEqual(code, 200)
-                    self.assertIn("Verified field filled", outcome)
+                    self.assertIn("Check that the field appears populated before submitting", outcome)
                     self.assertNotIn(form["password"], outcome)
                     self.assertEqual(captured, [{"target": target, "password": form["password"]}])
                     self.assertEqual(browser(path, form)[0], 410)
                     self.assertTrue(tool("computer")["reached_backend"])
                     state_path = directory / "handoff.json"
                     self.assertNotIn(form["password"], state_path.read_text())
-                    self.assertIn("Verified field filled", tool("handoff_status")["content"][0]["text"])
+                    self.assertIn("macOS reported a successful write", tool("handoff_status")["content"][0]["text"])
 
                     path = start()
                     _, page = browser(path)
@@ -160,6 +163,21 @@ class BrowserApprovalTest(unittest.TestCase):
                     child.wait(timeout=5)
                     server.shutdown()
                     thread.join(timeout=5)
+
+
+class ProbeTest(unittest.TestCase):
+    def test_probe_inspects_only_and_reports_no_write(self):
+        arguments = ["relay-mac", "probe", "test.fixture", 'identifier "test.fixture"']
+        output = StringIO()
+        with (
+            patch.object(sys, "argv", arguments),
+            patch.object(approvals, "native", return_value={"window": "private title"}) as inspect,
+            redirect_stdout(output),
+        ):
+            approvals.main()
+        inspect.assert_called_once_with("inspect", "test.fixture", 'identifier "test.fixture"')
+        self.assertIn("Write behavior is untested", output.getvalue())
+        self.assertNotIn("private title", output.getvalue())
 
 
 class BackendFailureTest(unittest.TestCase):
