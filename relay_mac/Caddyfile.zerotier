@@ -1,0 +1,18 @@
+{
+	admin off
+	auto_https disable_redirects
+	skip_install_trust
+}
+
+https://{$HANDOFF_ZEROTIER_MAC_IP}:8443 {
+	bind {$HANDOFF_ZEROTIER_MAC_IP}
+	tls internal
+
+	@phone remote_ip {$HANDOFF_ZEROTIER_PHONE_IP}/32
+	handle @phone {
+		reverse_proxy 127.0.0.1:8769
+	}
+	handle {
+		respond 403
+	}
+}

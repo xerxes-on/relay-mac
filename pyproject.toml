@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "relay-mac"
+version = "0.1.0"
+description = "Private browser approval for supported macOS app prompts"
+readme = "README.md"
+requires-python = ">=3.10"
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Operating System :: MacOS :: MacOS X",
+    "Programming Language :: Python :: 3",
+]
+
+[project.urls]
+Repository = "https://github.com/xerxes-on/relay-mac"
+Issues = "https://github.com/xerxes-on/relay-mac/issues"
+
+[project.scripts]
+relay-mac = "relay_mac.approvals:main"
+relay-mac-mcp = "relay_mac.relay:main"
+
+[tool.setuptools]
+packages = ["relay_mac"]
+
+[tool.setuptools.package-data]
+relay_mac = ["AppPrompt.swift", "Caddyfile.zerotier"]
