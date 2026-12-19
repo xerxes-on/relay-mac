@@ -6,6 +6,10 @@ Relay Mac lets a person using Claude Code Remote Control fill a supported Mac ap
 
 ## Requirements
 
+**Recommended macOS baseline: 14 Sonoma or later**, on Apple silicon or Intel. The helper builds for both architectures on macOS 14 and 13. The full phone approval flow still needs a runtime test on those releases.
+
+macOS 13 Ventura is a candidate if your separately installed Computer Use MCP server supports it. Claude Code itself requires macOS 13+, and its built-in CLI computer use requires macOS 14+. macOS 12 and older are outside the documented Claude Code setup. [Claude Code system requirements](https://code.claude.com/docs/en/setup#system-requirements) · [Claude CLI computer use](https://code.claude.com/docs/en/computer-use)
+
 - A Mac with Python 3.11 or later for the pipx setup below, Apple Command Line Tools, Caddy, and a trusted stdio Computer Use MCP server.
 - The Mac and the operator’s phone authorized on the same private ZeroTier network, each with a stable managed IPv4 address.
 - An app with a writable macOS Accessibility secure text field. Relay Mac fills one field per request. It can fill an OTP only if the app exposes it as a secure field. Custom fields, macOS login, and administrator authorization are outside its scope.
